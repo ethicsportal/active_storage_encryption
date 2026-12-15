@@ -163,6 +163,25 @@ class ActiveStorageEncryption::OverridesTest < ActiveSupport::TestCase
     end
   end
 
+  def test_open_keeps_the_extension_only_when_it_denotes_the_content_type
+    skip "This Rails release keeps every extension" unless ActiveStorage::Blob.private_method_defined?(:tempfile_extension)
+
+    extensions = {"notes.txt" => ".txt", "script.avs" => ""}
+    extensions.each do |filename, extension|
+      blob = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("text"), filename: filename, content_type: "text/plain", identify: false, service_name: :encrypted_disk)
+
+      assert_equal extension, blob.open { |file| File.extname(file.path) }
+    end
+  end
+
+  def test_create_before_direct_upload_drops_metadata_rails_protects
+    skip "This Rails release does not filter metadata" unless ActiveStorage::Blob.respond_to?(:filter_metadata, true)
+
+    blob = ActiveStorage::Blob.create_before_direct_upload!(filename: "a.txt", byte_size: 1, checksum: "x", service_name: :encrypted_disk, metadata: {"composed" => true, "custom" => "kept"})
+
+    assert_equal({"custom" => "kept"}, blob.metadata)
+  end
+
   def test_can_download_a_chunk_with_encryption_and_without
     encrypted_blob = with_uploadable_random_file do |file|
       ActiveStorage::Blob.create_and_upload!(
