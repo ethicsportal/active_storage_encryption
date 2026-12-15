@@ -31,6 +31,7 @@ module ActiveStorageEncryption
 
             def create_before_direct_upload!(filename:, byte_size:, checksum:, content_type: nil, metadata: nil, service_name: nil, record: nil, key: nil, encryption_key: nil)
               encryption_key = service_encrypted?(service_name) ? (encryption_key || generate_random_encryption_key) : nil
+              metadata = filter_metadata(metadata) if respond_to?(:filter_metadata, true)
               create!(key: key, filename: filename, byte_size: byte_size, checksum: checksum, content_type: content_type, metadata: metadata, service_name: service_name, encryption_key: encryption_key)
             end
 
@@ -90,7 +91,7 @@ module ActiveStorageEncryption
           encryption_key: encryption_key,
           checksum: checksum,
           verify: !composed,
-          name: ["ActiveStorage-#{id}-", filename.extension_with_delimiter],
+          name: ["ActiveStorage-#{id}-", extension_for_tempfile],
           tmpdir: tmpdir,
           &block
         )
@@ -177,6 +178,11 @@ module ActiveStorageEncryption
       end
 
       private
+
+      # Releases with the fix for GHSA-v924-7rp8-4mxh drop an extension that does not denote the content type.
+      def extension_for_tempfile
+        respond_to?(:tempfile_extension, true) ? tempfile_extension : filename.extension_with_delimiter
+      end
 
       def ensure_encryption_key_set!
         raise EncryptionKeyMissingError, "Encryption key must be present" unless encryption_key.present?
